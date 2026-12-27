@@ -7,6 +7,7 @@ A native Rust + GTK4 desktop AI assistant, developed for Bazzite Linux.
 - Native GTK4 desktop interface (work in progress)
 - Local-first chat through an Ollama-compatible API endpoint
 - Configurable API base URL and model
+- Discover and select locally available models from the settings window
 - Optional API-key environment variable for compatible hosted providers
 - Local JSON conversation history with restore and recent-conversation switching
 - Bounded model context so long conversations do not send unlimited history
