@@ -453,6 +453,13 @@ fn build_ui(app: &Application) {
         endpoint.set_text(&config.api_base_url);
         content.append(&endpoint);
 
+        let key_label = Label::new(Some("Optional API-key environment variable"));
+        key_label.set_halign(gtk::Align::Start);
+        content.append(&key_label);
+        let key_env = Entry::new();
+        key_env.set_text(&config.api_key_env);
+        content.append(&key_env);
+
         let model_label = Label::new(Some("Model name"));
         model_label.set_halign(gtk::Align::Start);
         content.append(&model_label);
@@ -537,13 +544,6 @@ fn build_ui(app: &Application) {
                 }
             });
         });
-
-        let key_label = Label::new(Some("Optional API-key environment variable"));
-        key_label.set_halign(gtk::Align::Start);
-        content.append(&key_label);
-        let key_env = Entry::new();
-        key_env.set_text(&config.api_key_env);
-        content.append(&key_env);
 
         let note = Label::new(Some(
             "Default: local Ollama-compatible server at 127.0.0.1:11434. API keys are never saved in this settings file.",
