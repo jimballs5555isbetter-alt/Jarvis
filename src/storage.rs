@@ -83,6 +83,17 @@ mod tests {
         assert_eq!(store.load().unwrap(), expected);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn history_file_is_private_to_the_current_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("history.json");
+        let store = ConversationStore::new(path.clone());
+        store.save(&[]).unwrap();
+        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
     #[test]
     fn missing_history_is_an_empty_list() {
         let directory = tempdir().unwrap();
