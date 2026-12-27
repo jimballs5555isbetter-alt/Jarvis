@@ -114,6 +114,17 @@ mod tests {
         assert_eq!(config.api_base_url, "http://127.0.0.1:11434/v1");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn settings_file_permission_helper_sets_private_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.json");
+        fs::write(&path, "{}").unwrap();
+        set_private_file_permissions(&path).unwrap();
+        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
     #[test]
     fn rejects_invalid_urls_and_empty_models() {
         let mut config = AppConfig::default();
