@@ -589,7 +589,13 @@ fn build_ui(app: &Application) {
         let status_for_save = save_status.clone();
         let model_button_for_save = model_button_for_settings.clone();
         save_button.connect_clicked(move |_| {
-            let mut updated = AppConfig::load().unwrap_or_default();
+            let mut updated = match AppConfig::load() {
+                Ok(config) => config,
+                Err(error) => {
+                    status_for_save.set_text(&format!("Could not load existing settings; refusing to overwrite them: {error}"));
+                    return;
+                }
+            };
             updated.api_base_url = endpoint_for_save.text().trim().to_string();
             updated.model = model_for_save.text().trim().to_string();
             updated.api_key_env = key_env_for_save.text().trim().to_string();
