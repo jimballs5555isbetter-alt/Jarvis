@@ -179,6 +179,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn lists_models_exposed_by_the_local_server() {
+        let mut server = Server::new_async().await;
+        let mock = server
+            .mock("GET", "/v1/models")
+            .with_status(200)
+            .with_body(r#"{"data":[{"id":"qwen2.5:3b"},{"id":"llama3.2:3b"}]}"#)
+            .create_async()
+            .await;
+
+        let mut config = AppConfig::default();
+        config.api_base_url = format!("{}/v1", server.url());
+        config.api_key_env.clear();
+        let client = AiClient::new(config).unwrap();
+
+        let models = client.list_models().await.unwrap();
+        assert_eq!(models, vec!["qwen2.5:3b", "llama3.2:3b"]);
+        mock.assert_async().await;
+    }
+
+    #[tokio::test]
     async fn checks_provider_availability() {
         let mut server = Server::new_async().await;
         let mock = server
