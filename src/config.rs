@@ -77,9 +77,6 @@ impl AppConfig {
         if self.model.trim().is_empty() {
             return Err("Choose a model name before sending a message");
         }
-        if self.api_key_env.trim().is_empty() {
-            return Err("The API-key environment variable name cannot be empty");
-        }
         if !(5..=600).contains(&self.request_timeout_seconds) {
             return Err("Request timeout must be between 5 and 600 seconds");
         }
