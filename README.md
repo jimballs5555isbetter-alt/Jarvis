@@ -5,11 +5,29 @@ A native Rust + GTK4 desktop AI assistant, developed for Bazzite Linux.
 ## Current capabilities
 
 - Native GTK4 desktop interface (work in progress)
-- OpenAI-compatible chat-completions client
+- Local-first chat through an Ollama-compatible API endpoint
 - Configurable API base URL and model
-- API keys read from an environment variable; secrets are never stored in the repository or settings file
+- Optional API-key environment variable for compatible hosted providers
 - Local JSON conversation-storage foundation
 - Unit tests and GitHub Actions Linux build checks
+
+## Local AI defaults
+
+APEX AI is designed to work locally by default. It expects an Ollama-compatible server at `http://127.0.0.1:11434/v1` and uses `qwen2.5:3b` as the default model. Local requests do not require an API key. The model must be available in the local model runtime before chat can work.
+
+Provider settings are stored at `~/.config/apex-ai/config.json` (or the platform config directory). Example:
+
+```json
+{
+  "api_base_url": "http://127.0.0.1:11434/v1",
+  "model": "qwen2.5:3b",
+  "api_key_env": "APEX_AI_API_KEY",
+  "system_prompt": "You are APEX AI, a helpful and accurate assistant.",
+  "request_timeout_seconds": 90
+}
+```
+
+For an optional hosted OpenAI-compatible provider, set `APEX_AI_API_KEY` in the local shell and change the API base URL and model in the config file. Never commit API keys or tokens.
 
 ## Development
 
@@ -22,18 +40,6 @@ cargo check --all-targets
 cargo run
 ```
 
-## Provider configuration
-
-The default API base URL is `https://api.openai.com/v1`, the default model is `gpt-4o-mini`, and the API key environment variable is `APEX_AI_API_KEY`. The provider client supports services that implement the OpenAI-compatible `/chat/completions` endpoint.
-
-Set the key in your local shell before launching the app:
-
-```bash
-export APEX_AI_API_KEY="your-key"
-```
-
-Do not commit API keys, tokens, or private configuration to GitHub. The GUI settings flow for editing provider/model configuration and the chat UI integration are still in development.
-
 ## Data locations
 
 - Settings: `$XDG_CONFIG_HOME/apex-ai/config.json` (or the platform config directory)
@@ -43,4 +49,4 @@ Conversation history is local to the user account. It is not synchronized to a c
 
 ## Status
 
-The project is not yet release-ready. CI checks are being added incrementally; passing CI is necessary but does not by itself prove the complete GUI works on every system.
+The project is not yet release-ready. The GUI-to-provider path is being integrated; persistent history, an in-app settings editor, model discovery, and local runtime detection remain in progress. CI checks are required before any install or run instructions are given.
