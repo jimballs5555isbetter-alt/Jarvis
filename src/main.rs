@@ -275,12 +275,25 @@ fn build_ui(app: &Application) {
         status_for_new.set_text("●  Assistant · Ready");
     });
 
+    let app_for_settings = app.clone();
     settings.connect_clicked(move |_| {
-        let dialog = gtk::AlertDialog::builder()
-            .message("Provider settings")
-            .detail("Settings are currently read from ~/.config/apex-ai/config.json. The in-app settings editor is still being built.")
+        let settings_window = ApplicationWindow::builder()
+            .application(&app_for_settings)
+            .title("APEX AI · Settings")
+            .default_width(460)
+            .default_height(220)
+            .modal(true)
             .build();
-        dialog.show(Some(&window));
+        let details = Label::new(Some(
+            "Provider settings are currently read from ~/.config/apex-ai/config.json.\n\nThe default endpoint is the local Ollama-compatible API at 127.0.0.1:11434. An in-app editor is planned.",
+        ));
+        details.set_wrap(true);
+        details.set_margin_top(28);
+        details.set_margin_bottom(28);
+        details.set_margin_start(28);
+        details.set_margin_end(28);
+        settings_window.set_child(Some(&details));
+        settings_window.present();
     });
 
     window.set_child(Some(&shell));
