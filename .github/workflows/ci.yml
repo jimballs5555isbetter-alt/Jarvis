@@ -53,5 +53,7 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run unit tests
         run: cargo test --all-targets
+      - name: Link application and test binaries
+        run: cargo build --all-targets
       - name: Check application build
         run: cargo check --all-targets
