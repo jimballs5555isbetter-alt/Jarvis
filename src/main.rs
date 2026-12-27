@@ -277,22 +277,85 @@ fn build_ui(app: &Application) {
 
     let app_for_settings = app.clone();
     settings.connect_clicked(move |_| {
+        let config = AppConfig::load().unwrap_or_default();
         let settings_window = ApplicationWindow::builder()
             .application(&app_for_settings)
             .title("APEX AI · Settings")
-            .default_width(460)
-            .default_height(220)
+            .default_width(520)
+            .default_height(430)
             .modal(true)
             .build();
-        let details = Label::new(Some(
-            "Provider settings are currently read from ~/.config/apex-ai/config.json.\n\nThe default endpoint is the local Ollama-compatible API at 127.0.0.1:11434. An in-app editor is planned.",
+
+        let content = GtkBox::new(Orientation::Vertical, 10);
+        content.set_margin_top(24);
+        content.set_margin_bottom(24);
+        content.set_margin_start(26);
+        content.set_margin_end(26);
+
+        let title = Label::new(Some("Model connection"));
+        title.set_halign(gtk::Align::Start);
+        title.add_css_class("settings-title");
+        content.append(&title);
+
+        let endpoint_label = Label::new(Some("API base URL"));
+        endpoint_label.set_halign(gtk::Align::Start);
+        content.append(&endpoint_label);
+        let endpoint = Entry::new();
+        endpoint.set_text(&config.api_base_url);
+        content.append(&endpoint);
+
+        let model_label = Label::new(Some("Model name"));
+        model_label.set_halign(gtk::Align::Start);
+        content.append(&model_label);
+        let model = Entry::new();
+        model.set_text(&config.model);
+        content.append(&model);
+
+        let key_label = Label::new(Some("Optional API-key environment variable"));
+        key_label.set_halign(gtk::Align::Start);
+        content.append(&key_label);
+        let key_env = Entry::new();
+        key_env.set_text(&config.api_key_env);
+        content.append(&key_env);
+
+        let note = Label::new(Some(
+            "Default: local Ollama-compatible server at 127.0.0.1:11434. API keys are never saved in this settings file.",
         ));
-        details.set_wrap(true);
-        details.set_margin_top(28);
-        details.set_margin_bottom(28);
-        details.set_margin_start(28);
-        details.set_margin_end(28);
-        settings_window.set_child(Some(&details));
+        note.set_wrap(true);
+        note.add_css_class("muted");
+        note.set_halign(gtk::Align::Start);
+        content.append(&note);
+
+        let save_status = Label::new(Some("Changes apply to the next message."));
+        save_status.set_halign(gtk::Align::Start);
+        save_status.add_css_class("muted");
+        content.append(&save_status);
+
+        let save_button = Button::with_label("Save settings");
+        save_button.add_css_class("accent-button");
+        save_button.set_halign(gtk::Align::End);
+        content.append(&save_button);
+
+        let endpoint_for_save = endpoint.clone();
+        let model_for_save = model.clone();
+        let key_env_for_save = key_env.clone();
+        let status_for_save = save_status.clone();
+        save_button.connect_clicked(move |_| {
+            let mut updated = AppConfig::load().unwrap_or_default();
+            updated.api_base_url = endpoint_for_save.text().trim().to_string();
+            updated.model = model_for_save.text().trim().to_string();
+            updated.api_key_env = key_env_for_save.text().trim().to_string();
+
+            match updated.validate() {
+                Ok(()) => match updated.save() {
+                    Ok(()) => status_for_save.set_text("Saved. The next message will use these settings."),
+                    Err(error) => status_for_save.set_text(&format!("Could not save settings: {error}")),
+                },
+                Err(error) => status_for_save.set_text(&format!("Invalid settings: {error}")),
+            }
+        });
+
+        settings_window.set_child(Some(&content));
         settings_window.present();
     });
 
@@ -405,6 +468,7 @@ fn load_css() {
             padding: 13px 16px;
         }
         .error-message { color: #ff7b84; padding: 8px 2px; }
+        .settings-title { font-size: 20px; font-weight: 700; }
         "
     );
 
