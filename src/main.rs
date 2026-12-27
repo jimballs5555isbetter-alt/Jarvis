@@ -256,13 +256,15 @@ fn build_ui(app: &Application) {
             row.set_child(Some(&label));
             history_list_for_send.append(&row);
         }
-        persist_conversation(
+        if let Err(error) = persist_conversation(
             &store_for_send,
             &saved_for_send,
             &active_id,
             &active_title,
             &request_history,
-        );
+        ) {
+            append_error(&conversation_for_send, &format!("Could not save local history: {error}"));
+        }
 
         let config = match AppConfig::load() {
             Ok(config) => config,
@@ -317,13 +319,18 @@ fn build_ui(app: &Application) {
                         .borrow_mut()
                         .push(ChatMessage::assistant(answer));
                     let snapshot = messages_for_reply.borrow().clone();
-                    persist_conversation(
+                    if let Err(error) = persist_conversation(
                         &store_for_reply,
                         &saved_for_reply,
                         &id_for_reply.borrow(),
                         &title_for_reply.borrow(),
                         &snapshot,
-                    );
+                    ) {
+                        append_error(
+                            &conversation_for_reply,
+                            &format!("Could not save local history: {error}"),
+                        );
+                    }
                     status_for_reply.set_text("●  Assistant · Connected");
                 }
                 Ok(Err(error)) => {
@@ -551,12 +558,12 @@ fn persist_conversation(
     id: &str,
     title: &str,
     messages: &[ChatMessage],
-) {
-    let Some(store) = store else {
-        return;
-    };
+) -> Result<(), String> {
+    let store = store
+        .as_ref()
+        .ok_or_else(|| "Could not locate the local data directory".to_string())?;
     if messages.is_empty() {
-        return;
+        return Ok(());
     }
 
     let updated_unix = SystemTime::now()
@@ -576,7 +583,7 @@ fn persist_conversation(
     } else {
         all.push(conversation);
     }
-    let _ = store.save(&all);
+    store.save(&all).map_err(|error| error.to_string())
 }
 
 fn append_message(conversation: &GtkBox, text: &str, is_user: bool) {
