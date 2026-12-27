@@ -9,6 +9,7 @@ A native Rust + GTK4 desktop AI assistant, developed for Bazzite Linux.
 - Configurable API base URL and model
 - Optional API-key environment variable for compatible hosted providers
 - Local JSON conversation history with restore and recent-conversation switching
+- Bounded model context so long conversations do not send unlimited history
 - Unit tests and GitHub Actions Linux build checks
 
 ## Local AI defaults
