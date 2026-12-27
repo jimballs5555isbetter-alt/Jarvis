@@ -420,6 +420,7 @@ fn build_ui(app: &Application) {
     });
 
     let app_for_settings = app.clone();
+    let model_button_for_settings = model_button.clone();
     settings.connect_clicked(move |_| {
         let config = AppConfig::load().unwrap_or_default();
         let settings_window = ApplicationWindow::builder()
@@ -484,6 +485,7 @@ fn build_ui(app: &Application) {
         let model_for_save = model.clone();
         let key_env_for_save = key_env.clone();
         let status_for_save = save_status.clone();
+        let model_button_for_save = model_button_for_settings.clone();
         save_button.connect_clicked(move |_| {
             let mut updated = AppConfig::load().unwrap_or_default();
             updated.api_base_url = endpoint_for_save.text().trim().to_string();
@@ -492,7 +494,10 @@ fn build_ui(app: &Application) {
 
             match updated.validate() {
                 Ok(()) => match updated.save() {
-                    Ok(()) => status_for_save.set_text("Saved. The next message will use these settings."),
+                    Ok(()) => {
+                        status_for_save.set_text("Saved. The next message will use these settings.");
+                        model_button_for_save.set_label(&format!("{}  ▾", updated.model));
+                    },
                     Err(error) => status_for_save.set_text(&format!("Could not save settings: {error}")),
                 },
                 Err(error) => status_for_save.set_text(&format!("Invalid settings: {error}")),
