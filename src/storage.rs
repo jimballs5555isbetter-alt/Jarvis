@@ -47,9 +47,21 @@ impl ConversationStore {
         let data = serde_json::to_vec_pretty(conversations)?;
         let temporary = self.path.with_extension("json.tmp");
         fs::write(&temporary, data)?;
+        set_private_file_permissions(&temporary)?;
         fs::rename(temporary, &self.path)?;
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn set_private_file_permissions(path: &std::path::Path) -> Result<(), std::io::Error> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+}
+
+#[cfg(not(unix))]
+fn set_private_file_permissions(_path: &std::path::Path) -> Result<(), std::io::Error> {
+    Ok(())
 }
 
 #[cfg(test)]
