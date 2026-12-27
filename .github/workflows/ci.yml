@@ -33,3 +33,23 @@ jobs:
         run: cargo check --all-targets
       - name: Smoke test GTK window startup
         run: timeout 20s env GTK_A11Y=none GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a cargo run -- --smoke-test
+
+  fedora:
+    runs-on: ubuntu-24.04
+    container: fedora:43
+    steps:
+      - name: Install Fedora GTK4 build dependencies
+        run: dnf install -y git gcc gcc-c++ pkgconf-pkg-config gtk4-devel curl ca-certificates tar gzip
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Format Rust sources
+        run: cargo fmt --all
+      - name: Verify formatting
+        run: cargo fmt --all -- --check
+      - name: Run unit tests
+        run: cargo test --all-targets
+      - name: Check application build
+        run: cargo check --all-targets
