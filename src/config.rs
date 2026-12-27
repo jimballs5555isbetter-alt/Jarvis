@@ -17,8 +17,8 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            api_base_url: "https://api.openai.com/v1".into(),
-            model: "gpt-4o-mini".into(),
+            api_base_url: "http://127.0.0.1:11434/v1".into(),
+            model: "qwen2.5:3b".into(),
             api_key_env: "APEX_AI_API_KEY".into(),
             system_prompt: "You are APEX AI, a helpful and accurate assistant.".into(),
             request_timeout_seconds: 90,
@@ -97,6 +97,7 @@ mod tests {
         assert!(config.validate().is_ok());
         assert!(config.api_key().is_none());
         assert_eq!(config.api_key_env, "APEX_AI_API_KEY");
+        assert_eq!(config.api_base_url, "http://127.0.0.1:11434/v1");
     }
 
     #[test]
