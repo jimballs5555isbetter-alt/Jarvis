@@ -83,6 +83,16 @@ mod tests {
         assert_eq!(store.load().unwrap(), expected);
     }
 
+    #[test]
+    fn malformed_history_is_reported_without_changing_the_file() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("history.json");
+        fs::write(&path, "{not valid json").unwrap();
+        let store = ConversationStore::new(path.clone());
+        assert!(store.load().is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "{not valid json");
+    }
+
     #[cfg(unix)]
     #[test]
     fn history_file_is_private_to_the_current_user() {
