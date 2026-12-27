@@ -126,7 +126,7 @@ fn build_ui(app: &Application) {
 
     let model_button = Button::with_label(&format!("{}  ▾", initial_config.model));
     model_button.add_css_class("quiet-button");
-    model_button.set_tooltip_text(Some("Local Ollama-compatible endpoint and model are configured in ~/.config/apex-ai/config.json"));
+    model_button.set_tooltip_text(Some("Click to change the configured model or provider URL"));
     topbar.append(&model_button);
 
     main.append(&topbar);
