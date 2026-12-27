@@ -19,9 +19,17 @@ use std::{
 const APP_ID: &str = "dev.apexai.Desktop";
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let smoke_test = args.iter().any(|argument| argument == "--smoke-test");
     let app = Application::builder().application_id(APP_ID).build();
-    app.connect_activate(build_ui);
-    app.run();
+    app.connect_activate(move |app| {
+        build_ui(app);
+        if smoke_test {
+            app.quit();
+        }
+    });
+    let program = args.first().map(String::as_str).unwrap_or("apex-ai");
+    app.run_with_args(&[program]);
 }
 
 fn build_ui(app: &Application) {
