@@ -1,9 +1,14 @@
+use apex_ai::{
+    config::AppConfig,
+    provider::{AiClient, ChatMessage},
+};
 use gtk::prelude::*;
 use gtk::{
     gdk, Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label,
     ListBox, ListBoxRow, Orientation, ScrolledWindow, Separator,
 };
-use std::rc::Rc;
+use glib::MainContext;
+use std::{cell::RefCell, rc::Rc, thread};
 
 const APP_ID: &str = "dev.apexai.Desktop";
 
@@ -50,17 +55,17 @@ fn build_ui(app: &Application) {
     history_title.set_margin_top(18);
     sidebar.append(&history_title);
 
-    let history = ListBox::new();
-    history.add_css_class("history-list");
-    let first_row = ListBoxRow::new();
-    let first_label = Label::new(Some("Getting started"));
-    first_label.set_halign(gtk::Align::Start);
-    first_label.set_margin_top(10);
-    first_label.set_margin_bottom(10);
-    first_label.set_margin_start(12);
-    first_row.set_child(Some(&first_label));
-    history.append(&first_row);
-    sidebar.append(&history);
+    let history_list = ListBox::new();
+    history_list.add_css_class("history-list");
+    let empty_row = ListBoxRow::new();
+    let empty_label = Label::new(Some("No saved conversations yet"));
+    empty_label.set_halign(gtk::Align::Start);
+    empty_label.set_margin_top(10);
+    empty_label.set_margin_bottom(10);
+    empty_label.set_margin_start(12);
+    empty_row.set_child(Some(&empty_label));
+    history_list.append(&empty_row);
+    sidebar.append(&history_list);
 
     let sidebar_spacer = GtkBox::new(Orientation::Vertical, 0);
     sidebar_spacer.set_vexpand(true);
@@ -68,6 +73,7 @@ fn build_ui(app: &Application) {
 
     let settings = Button::with_label("⚙   Settings");
     settings.add_css_class("quiet-button");
+    settings.set_tooltip_text(Some("Provider settings are configured in config.json for now"));
     sidebar.append(&settings);
     shell.append(&sidebar);
 
@@ -82,8 +88,8 @@ fn build_ui(app: &Application) {
     topbar.set_margin_start(26);
     topbar.set_margin_end(26);
 
-    let status = Label::new(None);
-    status.set_markup("<span foreground='#56d6a0'>●</span>  <span weight='semibold'>Assistant</span>  <span foreground='#9297a5'>·  Not connected</span>");
+    let status = Label::new(Some("●  Assistant · Checking configuration"));
+    status.add_css_class("status-label");
     status.set_halign(gtk::Align::Start);
     topbar.append(&status);
 
@@ -91,8 +97,9 @@ fn build_ui(app: &Application) {
     top_spacer.set_hexpand(true);
     topbar.append(&top_spacer);
 
-    let model_button = Button::with_label("Choose model  ▾");
+    let model_button = Button::with_label("OpenAI-compatible  ▾");
     model_button.add_css_class("quiet-button");
+    model_button.set_tooltip_text(Some("Provider and model are configured in ~/.config/apex-ai/config.json"));
     topbar.append(&model_button);
 
     main.append(&topbar);
@@ -123,7 +130,7 @@ fn build_ui(app: &Application) {
     heading.set_markup("<span size='xx-large' weight='bold'>What can I help with?</span>");
     welcome.append(&heading);
 
-    let subtitle = Label::new(Some("APEX AI is ready when you are."));
+    let subtitle = Label::new(Some("Your conversations stay on this device."));
     subtitle.add_css_class("muted");
     welcome.append(&subtitle);
 
@@ -160,40 +167,96 @@ fn build_ui(app: &Application) {
     main.append(&composer_outer);
     shell.append(&main);
 
+    let messages: Rc<RefCell<Vec<ChatMessage>>> = Rc::new(RefCell::new(Vec::new()));
     let conversation_for_send = conversation.clone();
     let prompt_for_send = prompt.clone();
     let welcome_for_send = welcome.clone();
+    let status_for_send = status.clone();
+    let send_for_send = send.clone();
+    let messages_for_send = Rc::clone(&messages);
 
     let send_message: Rc<dyn Fn()> = Rc::new(move || {
         let text = prompt_for_send.text().trim().to_string();
-        if text.is_empty() {
+        if text.is_empty() || !send_for_send.is_sensitive() {
             return;
         }
 
         welcome_for_send.set_visible(false);
-
-        let bubble = GtkBox::new(Orientation::Vertical, 4);
-        bubble.add_css_class("message-user");
-        bubble.set_halign(gtk::Align::End);
-        bubble.set_margin_start(80);
-
-        let label = Label::new(Some(&text));
-        label.set_wrap(true);
-        label.set_xalign(0.0);
-        bubble.append(&label);
-        conversation_for_send.append(&bubble);
-
-        let placeholder = Label::new(Some(
-            "AI connection is not configured yet. The chat interface is ready; cloud model support is the next milestone.",
-        ));
-        placeholder.set_wrap(true);
-        placeholder.set_xalign(0.0);
-        placeholder.add_css_class("assistant-placeholder");
-        placeholder.set_halign(gtk::Align::Start);
-        placeholder.set_margin_end(80);
-        conversation_for_send.append(&placeholder);
-
+        append_message(&conversation_for_send, &text, true);
         prompt_for_send.set_text("");
+
+        let mut history = messages_for_send.borrow_mut();
+        history.push(ChatMessage::user(text));
+        let request_history = history.clone();
+        drop(history);
+
+        let config = match AppConfig::load() {
+            Ok(config) => config,
+            Err(error) => {
+                append_error(&conversation_for_send, &format!("Could not load settings: {error}"));
+                return;
+            }
+        };
+
+        if let Err(error) = config.validate() {
+            append_error(&conversation_for_send, &format!("Settings error: {error}"));
+            return;
+        }
+
+        if config.api_key().is_none() {
+            append_error(
+                &conversation_for_send,
+                &format!("No API key found. Set the {} environment variable, then restart APEX AI.", config.api_key_env),
+            );
+            return;
+        }
+
+        let client = match AiClient::new(config) {
+            Ok(client) => client,
+            Err(error) => {
+                append_error(&conversation_for_send, &format!("Could not initialize AI provider: {error}"));
+                return;
+            }
+        };
+
+        status_for_send.set_text("●  Assistant · Thinking…");
+        send_for_send.set_sensitive(false);
+
+        let (sender, receiver) = async_channel::bounded::<Result<String, String>>(1);
+        thread::spawn(move || {
+            let result = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| format!("Could not start network runtime: {error}"))
+                .and_then(|runtime| {
+                    runtime.block_on(client.send(&request_history))
+                        .map_err(|error| error.to_string())
+                });
+            let _ = sender.send_blocking(result);
+        });
+
+        let conversation_for_reply = conversation_for_send.clone();
+        let status_for_reply = status_for_send.clone();
+        let send_for_reply = send_for_send.clone();
+        let messages_for_reply = Rc::clone(&messages_for_send);
+        MainContext::default().spawn_local(async move {
+            match receiver.recv().await {
+                Ok(Ok(answer)) => {
+                    append_message(&conversation_for_reply, &answer, false);
+                    messages_for_reply.borrow_mut().push(ChatMessage::assistant(answer));
+                    status_for_reply.set_text("●  Assistant · Connected");
+                }
+                Ok(Err(error)) => {
+                    append_error(&conversation_for_reply, &format!("Request failed: {error}"));
+                    status_for_reply.set_text("●  Assistant · Connection error");
+                }
+                Err(_) => {
+                    append_error(&conversation_for_reply, "The request worker stopped unexpectedly.");
+                    status_for_reply.set_text("●  Assistant · Connection error");
+                }
+            }
+            send_for_reply.set_sensitive(true);
+        });
     });
 
     let send_click = Rc::clone(&send_message);
@@ -202,12 +265,70 @@ fn build_ui(app: &Application) {
     let send_enter = Rc::clone(&send_message);
     prompt.connect_activate(move |_| send_enter());
 
+    let conversation_for_new = conversation.clone();
+    let welcome_for_new = welcome.clone();
+    let messages_for_new = Rc::clone(&messages);
+    let prompt_for_new = prompt.clone();
+    let send_for_new = send.clone();
+    let status_for_new = status.clone();
     new_chat.connect_clicked(move |_| {
-        // Conversation management will be added with the history milestone.
+        while let Some(child) = conversation_for_new.first_child() {
+            conversation_for_new.remove(&child);
+        }
+        conversation_for_new.append(&welcome_for_new);
+        welcome_for_new.set_visible(true);
+        messages_for_new.borrow_mut().clear();
+        prompt_for_new.set_text("");
+        send_for_new.set_sensitive(true);
+        status_for_new.set_text("●  Assistant · Ready");
+    });
+
+    settings.connect_clicked(move |_| {
+        let dialog = gtk::AlertDialog::builder()
+            .message("Provider settings")
+            .detail("Settings are currently read from ~/.config/apex-ai/config.json. The in-app settings editor is still being built.")
+            .build();
+        dialog.show(Some(&window));
     });
 
     window.set_child(Some(&shell));
     window.present();
+
+    match AppConfig::load() {
+        Ok(config) if config.api_key().is_some() && config.validate().is_ok() => {
+            status.set_text("●  Assistant · Ready");
+        }
+        Ok(config) => {
+            status.set_text(&format!("●  Assistant · Set {}", config.api_key_env));
+        }
+        Err(_) => status.set_text("●  Assistant · Settings error"),
+    }
+}
+
+fn append_message(conversation: &GtkBox, text: &str, is_user: bool) {
+    let bubble = GtkBox::new(Orientation::Vertical, 4);
+    bubble.add_css_class(if is_user { "message-user" } else { "message-assistant" });
+    bubble.set_halign(if is_user { gtk::Align::End } else { gtk::Align::Start });
+    bubble.set_margin_start(if is_user { 80 } else { 0 });
+    bubble.set_margin_end(if is_user { 0 } else { 80 });
+
+    let label = Label::new(Some(text));
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    label.set_xalign(0.0);
+    label.set_selectable(true);
+    bubble.append(&label);
+    conversation.append(&bubble);
+}
+
+fn append_error(conversation: &GtkBox, text: &str) {
+    let label = Label::new(Some(text));
+    label.set_wrap(true);
+    label.set_xalign(0.0);
+    label.add_css_class("error-message");
+    label.set_halign(gtk::Align::Start);
+    label.set_margin_end(80);
+    conversation.append(&label);
 }
 
 fn load_css() {
@@ -223,6 +344,7 @@ fn load_css() {
         }
         .main-panel { background: #0b0d12; }
         .topbar { min-height: 34px; }
+        .status-label { color: #b7c0ce; }
         .eyebrow { color: #858b9b; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
         .muted, .disclaimer { color: #858b9b; }
         .disclaimer { font-size: 10px; }
@@ -234,6 +356,7 @@ fn load_css() {
             padding: 9px 13px;
         }
         button:hover { background: #2a3040; }
+        button:disabled { opacity: 0.55; }
         .accent-button, .send-button {
             background: #e83c4b;
             color: white;
@@ -272,7 +395,13 @@ fn load_css() {
             border-radius: 16px 16px 4px 16px;
             padding: 13px 16px;
         }
-        .assistant-placeholder { color: #aeb4c2; padding: 10px 2px; }
+        .message-assistant {
+            background: #141923;
+            border: 1px solid #252c3a;
+            border-radius: 4px 16px 16px 16px;
+            padding: 13px 16px;
+        }
+        .error-message { color: #ff7b84; padding: 8px 2px; }
         "
     );
 
