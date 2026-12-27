@@ -486,7 +486,7 @@ fn build_ui(app: &Application) {
         let model_for_dropdown = model.clone();
         model_dropdown.connect_changed(move |dropdown| {
             if let Some(selected) = dropdown.active_text() {
-                if selected.as_str() != "Select a discovered model…" {
+                if selected.as_str() != "Select a discovered model…" && selected.as_str() != "No models found" {
                     model_for_dropdown.set_text(selected.as_str());
                 }
             }
