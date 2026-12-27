@@ -63,6 +63,23 @@ impl AiClient {
         Ok(Self { http, config })
     }
 
+    pub async fn check_connection(&self) -> Result<(), ProviderError> {
+        let base = self.config.api_base_url.trim_end_matches('/');
+        let endpoint = format!("{base}/models");
+        let mut request = self.http.get(endpoint);
+        if let Some(key) = self.config.api_key() {
+            request = request.bearer_auth(key);
+        }
+        let response = request.send().await?;
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            let message = body.chars().take(500).collect::<String>();
+            return Err(ProviderError::Http { status, message });
+        }
+        Ok(())
+    }
+
     pub async fn send(&self, history: &[ChatMessage]) -> Result<String, ProviderError> {
         let mut messages = Vec::with_capacity(history.len() + 1);
         if !self.config.system_prompt.trim().is_empty() {
