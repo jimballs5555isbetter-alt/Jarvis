@@ -234,6 +234,7 @@ fn build_ui(app: &Application) {
     let id_for_send = Rc::clone(&current_id);
     let title_for_send = Rc::clone(&current_title);
     let history_list_for_send = history_list.clone();
+    let new_chat_for_send = new_chat.clone();
 
     let send_message: Rc<dyn Fn()> = Rc::new(move || {
         let text = prompt_for_send.text().trim().to_string();
@@ -302,6 +303,8 @@ fn build_ui(app: &Application) {
 
         status_for_send.set_text("●  Assistant · Thinking…");
         send_for_send.set_sensitive(false);
+        new_chat_for_send.set_sensitive(false);
+        history_list_for_send.set_sensitive(false);
 
         let (sender, receiver) = async_channel::bounded::<Result<String, String>>(1);
         thread::spawn(move || {
@@ -324,6 +327,8 @@ fn build_ui(app: &Application) {
         let saved_for_reply = Rc::clone(&saved_for_send);
         let id_for_reply = Rc::clone(&id_for_send);
         let title_for_reply = Rc::clone(&title_for_send);
+        let new_chat_for_reply = new_chat_for_send.clone();
+        let history_list_for_reply = history_list_for_send.clone();
         MainContext::default().spawn_local(async move {
             match receiver.recv().await {
                 Ok(Ok(answer)) => {
@@ -356,6 +361,8 @@ fn build_ui(app: &Application) {
                 }
             }
             send_for_reply.set_sensitive(true);
+            new_chat_for_reply.set_sensitive(true);
+            history_list_for_reply.set_sensitive(true);
         });
     });
 
