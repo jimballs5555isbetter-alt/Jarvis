@@ -34,6 +34,7 @@ fn main() {
 
 fn build_ui(app: &Application) {
     load_css();
+    let initial_config = AppConfig::load().unwrap_or_default();
 
     let store = ConversationStore::default_path()
         .ok()
@@ -123,7 +124,7 @@ fn build_ui(app: &Application) {
     top_spacer.set_hexpand(true);
     topbar.append(&top_spacer);
 
-    let model_button = Button::with_label("Local model  ▾");
+    let model_button = Button::with_label(&format!("{}  ▾", initial_config.model));
     model_button.add_css_class("quiet-button");
     model_button.set_tooltip_text(Some("Local Ollama-compatible endpoint and model are configured in ~/.config/apex-ai/config.json"));
     topbar.append(&model_button);
