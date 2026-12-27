@@ -49,7 +49,7 @@ jobs:
     container: fedora:43
     steps:
       - name: Install Fedora GTK4 build dependencies
-        run: dnf install -y git gcc gcc-c++ pkgconf-pkg-config gtk4-devel curl ca-certificates tar gzip
+        run: dnf install -y git gcc gcc-c++ pkgconf-pkg-config gtk4-devel curl ca-certificates tar gzip xorg-x11-server-Xvfb dbus-daemon
       - uses: actions/checkout@v4
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -69,3 +69,10 @@ jobs:
         run: cargo check --all-targets
       - name: Build optimized release binary
         run: cargo build --release --bin apex-ai
+      - name: Smoke test GTK window startup
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 &
+          xvfb_pid=$!
+          trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT
+          sleep 1
+          timeout 30s env GTK_A11Y=none GDK_BACKEND=x11 DISPLAY=:99 dbus-run-session -- ./target/release/apex-ai --smoke-test
