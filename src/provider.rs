@@ -22,8 +22,6 @@ impl ChatMessage {
 
 #[derive(Debug, Error)]
 pub enum ProviderError {
-    #[error("No API key found. Set the {0} environment variable and restart APEX AI.")]
-    MissingApiKey(String),
     #[error("Invalid provider configuration: {0}")]
     InvalidConfig(&'static str),
     #[error("Could not reach the AI provider: {0}")]
@@ -66,9 +64,6 @@ impl AiClient {
     }
 
     pub async fn send(&self, history: &[ChatMessage]) -> Result<String, ProviderError> {
-        let key = self.config.api_key()
-            .ok_or_else(|| ProviderError::MissingApiKey(self.config.api_key_env.clone()))?;
-
         let mut messages = Vec::with_capacity(history.len() + 1);
         if !self.config.system_prompt.trim().is_empty() {
             messages.push(ChatMessage {
@@ -80,12 +75,13 @@ impl AiClient {
 
         let base = self.config.api_base_url.trim_end_matches('/');
         let endpoint = format!("{base}/chat/completions");
-        let response = self.http
+        let mut request = self.http
             .post(endpoint)
-            .bearer_auth(key)
-            .json(&ChatRequest { model: &self.config.model, messages })
-            .send()
-            .await?;
+            .json(&ChatRequest { model: &self.config.model, messages });
+        if let Some(key) = self.config.api_key() {
+            request = request.bearer_auth(key);
+        }
+        let response = request.send().await?;
 
         let status = response.status();
         if !status.is_success() {
