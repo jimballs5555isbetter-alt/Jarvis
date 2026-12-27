@@ -490,12 +490,50 @@ fn build_ui(app: &Application) {
     window.set_child(Some(&shell));
     window.present();
 
+    status.set_text("●  Assistant · Checking local model server…");
     match AppConfig::load() {
-        Ok(config) if config.validate().is_ok() => {
-            status.set_text("●  Assistant · Local endpoint ready");
+        Ok(config) => match AiClient::new(config) {
+            Ok(client) => {
+                let (sender, receiver) = async_channel::bounded::<Result<(), String>>(1);
+                thread::spawn(move || {
+                    let result = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|error| format!("Could not start network runtime: {error}"))
+                        .and_then(|runtime| {
+                            runtime
+                                .block_on(client.check_connection())
+                                .map_err(|error| error.to_string())
+                        });
+                    let _ = sender.send_blocking(result);
+                });
+
+                let status_for_check = status.clone();
+                MainContext::default().spawn_local(async move {
+                    match receiver.recv().await {
+                        Ok(Ok(())) => {
+                            status_for_check.set_text("●  Assistant · Model server online");
+                            status_for_check.set_tooltip_text(Some("The configured AI endpoint responded successfully."));
+                        }
+                        Ok(Err(error)) => {
+                            status_for_check.set_text("●  Assistant · Model server offline");
+                            status_for_check.set_tooltip_text(Some(&error));
+                        }
+                        Err(_) => {
+                            status_for_check.set_text("●  Assistant · Connection check failed");
+                        }
+                    }
+                });
+            }
+            Err(error) => {
+                status.set_text("●  Assistant · Invalid settings");
+                status.set_tooltip_text(Some(&error.to_string()));
+            }
+        },
+        Err(error) => {
+            status.set_text("●  Assistant · Settings error");
+            status.set_tooltip_text(Some(&error.to_string()));
         }
-        Ok(_) => status.set_text("●  Assistant · Invalid settings"),
-        Err(_) => status.set_text("●  Assistant · Settings error"),
     }
 }
 
