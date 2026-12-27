@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=APEX AI
+GenericName=AI Assistant
+Comment=Local-first desktop AI assistant
+Exec=apex-ai
+Icon=dev.apexai.Desktop
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=dev.apexai.Desktop
