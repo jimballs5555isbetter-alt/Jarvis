@@ -179,6 +179,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn limits_chat_context_to_the_most_recent_messages() {
+        let mut server = Server::new_async().await;
+        let mut expected = vec![serde_json::json!({
+            "role": "system",
+            "content": "You are APEX AI, a helpful and accurate assistant."
+        })];
+        expected.extend((10..50).map(|index| serde_json::json!({
+            "role": if index % 2 == 0 { "user" } else { "assistant" },
+            "content": format!("message-{index}")
+        })));
+        let mock = server
+            .mock("POST", "/v1/chat/completions")
+            .match_body(Matcher::Json(serde_json::json!({
+                "model": "test-model",
+                "messages": expected
+            })))
+            .with_status(200)
+            .with_body(r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#)
+            .create_async()
+            .await;
+
+        let mut config = AppConfig::default();
+        config.api_base_url = format!("{}/v1", server.url());
+        config.model = "test-model".into();
+        config.api_key_env.clear();
+        let client = AiClient::new(config).unwrap();
+        let history = (0..50)
+            .map(|index| if index % 2 == 0 {
+                ChatMessage::user(format!("message-{index}"))
+            } else {
+                ChatMessage::assistant(format!("message-{index}"))
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(client.send(&history).await.unwrap(), "ok");
+        mock.assert_async().await;
+    }
+
+    #[tokio::test]
     async fn lists_models_exposed_by_the_local_server() {
         let mut server = Server::new_async().await;
         let mock = server
