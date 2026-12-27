@@ -1,0 +1,80 @@
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf};
+use thiserror::Error;
+
+use crate::provider::ChatMessage;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Conversation {
+    pub id: String,
+    pub title: String,
+    pub updated_unix: u64,
+    pub messages: Vec<ChatMessage>,
+}
+
+#[derive(Debug, Error)]
+pub enum StorageError {
+    #[error("Could not locate the user data directory")]
+    NoDataDirectory,
+    #[error("Could not read or write conversation history: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Conversation history is invalid: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+#[derive(Debug, Clone)]
+pub struct ConversationStore {
+    path: PathBuf,
+}
+
+impl ConversationStore {
+    pub fn new(path: PathBuf) -> Self { Self { path } }
+
+    pub fn default_path() -> Result<PathBuf, StorageError> {
+        let root = dirs::data_local_dir().ok_or(StorageError::NoDataDirectory)?;
+        Ok(root.join("apex-ai").join("conversations.json"))
+    }
+
+    pub fn load(&self) -> Result<Vec<Conversation>, StorageError> {
+        if !self.path.exists() { return Ok(Vec::new()); }
+        let data = fs::read_to_string(&self.path)?;
+        Ok(serde_json::from_str(&data)?)
+    }
+
+    pub fn save(&self, conversations: &[Conversation]) -> Result<(), StorageError> {
+        let parent = self.path.parent().ok_or(StorageError::NoDataDirectory)?;
+        fs::create_dir_all(parent)?;
+        let data = serde_json::to_vec_pretty(conversations)?;
+        let temporary = self.path.with_extension("json.tmp");
+        fs::write(&temporary, data)?;
+        fs::rename(temporary, &self.path)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn saves_and_reloads_conversations() {
+        let directory = tempdir().unwrap();
+        let store = ConversationStore::new(directory.path().join("history.json"));
+        let expected = vec![Conversation {
+            id: "test-1".into(),
+            title: "Hello".into(),
+            updated_unix: 123,
+            messages: vec![ChatMessage::user("hello"), ChatMessage::assistant("world")],
+        }];
+        store.save(&expected).unwrap();
+        assert_eq!(store.load().unwrap(), expected);
+    }
+
+    #[test]
+    fn missing_history_is_an_empty_list() {
+        let directory = tempdir().unwrap();
+        let store = ConversationStore::new(directory.path().join("missing.json"));
+        assert!(store.load().unwrap().is_empty());
+    }
+}
