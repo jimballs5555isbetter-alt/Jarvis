@@ -40,13 +40,14 @@ fn build_ui(app: &Application) {
     load_css();
     let initial_config = AppConfig::load().unwrap_or_default();
 
-    let store = ConversationStore::default_path()
-        .ok()
-        .map(ConversationStore::new);
-    let mut saved_conversations = store
-        .as_ref()
-        .and_then(|store| store.load().ok())
-        .unwrap_or_default();
+    let (store, mut saved_conversations, history_load_error) =
+        match ConversationStore::default_path().map(ConversationStore::new) {
+            Ok(store) => match store.load() {
+                Ok(conversations) => (Some(store), conversations, None),
+                Err(error) => (None, Vec::new(), Some(error.to_string())),
+            },
+            Err(error) => (None, Vec::new(), Some(error.to_string())),
+        };
     saved_conversations.sort_by_key(|item| std::cmp::Reverse(item.updated_unix));
     let current_conversation = saved_conversations.first().cloned();
 
@@ -143,6 +144,12 @@ fn build_ui(app: &Application) {
         .build();
 
     let conversation = GtkBox::new(Orientation::Vertical, 18);
+    if let Some(error) = history_load_error.as_deref() {
+        append_error(
+            &conversation,
+            &format!("Local history could not be loaded. Existing history will not be overwritten. {error}"),
+        );
+    }
     conversation.set_margin_top(34);
     conversation.set_margin_bottom(28);
     conversation.set_margin_start(48);
@@ -673,7 +680,7 @@ fn persist_conversation(
 ) -> Result<(), String> {
     let store = store
         .as_ref()
-        .ok_or_else(|| "Could not locate the local data directory".to_string())?;
+        .ok_or_else(|| "Conversation history is unavailable; refusing to overwrite existing data".to_string())?;
     if messages.is_empty() {
         return Ok(());
     }
