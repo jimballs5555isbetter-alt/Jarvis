@@ -58,6 +58,7 @@ impl AppConfig {
         let contents = serde_json::to_string_pretty(self)?;
         let temporary = path.with_extension("json.tmp");
         fs::write(&temporary, contents)?;
+        set_private_file_permissions(&temporary)?;
         fs::rename(temporary, path)?;
         Ok(())
     }
@@ -87,6 +88,17 @@ impl AppConfig {
         }
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn set_private_file_permissions(path: &std::path::Path) -> Result<(), std::io::Error> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+}
+
+#[cfg(not(unix))]
+fn set_private_file_permissions(_path: &std::path::Path) -> Result<(), std::io::Error> {
+    Ok(())
 }
 
 #[cfg(test)]
