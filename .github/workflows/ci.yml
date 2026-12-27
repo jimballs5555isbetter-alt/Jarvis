@@ -36,7 +36,7 @@ jobs:
       - name: Check application build
         run: cargo check --all-targets
       - name: Smoke test GTK window startup
-        run: timeout 120s env GTK_A11Y=none GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a cargo run -- --smoke-test
+        run: timeout 30s env GTK_A11Y=none GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a ./target/debug/apex-ai --smoke-test
 
   fedora:
     runs-on: ubuntu-24.04
