@@ -99,7 +99,7 @@ fn build_ui(app: &Application) {
 
     let settings = Button::with_label("⚙   Settings");
     settings.add_css_class("quiet-button");
-    settings.set_tooltip_text(Some("Provider settings are configured in config.json for now"));
+    settings.set_tooltip_text(Some("Configure your AI provider and model"));
     sidebar.append(&settings);
     shell.append(&sidebar);
 
@@ -501,6 +501,9 @@ fn build_ui(app: &Application) {
         settings_window.set_child(Some(&content));
         settings_window.present();
     });
+
+    let settings_for_model = settings.clone();
+    model_button.connect_clicked(move |_| settings_for_model.emit_clicked());
 
     window.set_child(Some(&shell));
     window.present();
