@@ -46,6 +46,16 @@ struct ChatResponse {
 }
 
 #[derive(Deserialize)]
+struct ModelListResponse {
+    data: Vec<ModelInfo>,
+}
+
+#[derive(Deserialize)]
+struct ModelInfo {
+    id: String,
+}
+
+#[derive(Deserialize)]
 struct Choice {
     message: ChatMessage,
 }
@@ -66,6 +76,10 @@ impl AiClient {
     }
 
     pub async fn check_connection(&self) -> Result<(), ProviderError> {
+        self.list_models().await.map(|_| ())
+    }
+
+    pub async fn list_models(&self) -> Result<Vec<String>, ProviderError> {
         let base = self.config.api_base_url.trim_end_matches('/');
         let endpoint = format!("{base}/models");
         let mut request = self.http.get(endpoint);
@@ -79,7 +93,8 @@ impl AiClient {
             let message = body.chars().take(500).collect::<String>();
             return Err(ProviderError::Http { status, message });
         }
-        Ok(())
+        let payload: ModelListResponse = response.json().await?;
+        Ok(payload.data.into_iter().map(|model| model.id).collect())
     }
 
     pub async fn send(&self, history: &[ChatMessage]) -> Result<String, ProviderError> {
