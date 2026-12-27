@@ -13,7 +13,7 @@ use std::{
     cell::RefCell,
     rc::Rc,
     thread,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const APP_ID: &str = "dev.apexai.Desktop";
@@ -25,7 +25,8 @@ fn main() {
     app.connect_activate(move |app| {
         build_ui(app);
         if smoke_test {
-            app.quit();
+            let app = app.clone();
+            glib::timeout_add_local_once(Duration::from_millis(750), move || app.quit());
         }
     });
     let program = args.first().map(String::as_str).unwrap_or("apex-ai");
