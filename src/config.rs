@@ -74,6 +74,11 @@ impl AppConfig {
         if !matches!(url.scheme(), "https" | "http") {
             return Err("The API URL must use HTTP or HTTPS");
         }
+        if url.scheme() == "http"
+            && !matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "::1"))
+        {
+            return Err("Use HTTPS for non-local API providers; plain HTTP is allowed only on this device");
+        }
         if self.model.trim().is_empty() {
             return Err("Choose a model name before sending a message");
         }
@@ -101,6 +106,8 @@ mod tests {
     fn rejects_invalid_urls_and_empty_models() {
         let mut config = AppConfig::default();
         config.api_base_url = "file:///tmp/key".into();
+        assert!(config.validate().is_err());
+        config.api_base_url = "http://example.com/v1".into();
         assert!(config.validate().is_err());
         config.api_base_url = "https://example.com/v1".into();
         config.model.clear();
