@@ -1,6 +1,7 @@
 use apex_ai::{
     config::AppConfig,
     provider::{AiClient, ChatMessage},
+    storage::{Conversation, ConversationStore},
 };
 use gtk::prelude::*;
 use gtk::{
@@ -8,7 +9,12 @@ use gtk::{
     ListBox, ListBoxRow, Orientation, ScrolledWindow, Separator,
 };
 use glib::MainContext;
-use std::{cell::RefCell, rc::Rc, thread};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    thread,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 const APP_ID: &str = "dev.apexai.Desktop";
 
@@ -20,6 +26,16 @@ fn main() {
 
 fn build_ui(app: &Application) {
     load_css();
+
+    let store = ConversationStore::default_path()
+        .ok()
+        .map(ConversationStore::new);
+    let mut saved_conversations = store
+        .as_ref()
+        .and_then(|store| store.load().ok())
+        .unwrap_or_default();
+    saved_conversations.sort_by_key(|item| std::cmp::Reverse(item.updated_unix));
+    let current_conversation = saved_conversations.first().cloned();
 
     let window = ApplicationWindow::builder()
         .application(app)
@@ -57,14 +73,27 @@ fn build_ui(app: &Application) {
 
     let history_list = ListBox::new();
     history_list.add_css_class("history-list");
-    let empty_row = ListBoxRow::new();
-    let empty_label = Label::new(Some("No saved conversations yet"));
-    empty_label.set_halign(gtk::Align::Start);
-    empty_label.set_margin_top(10);
-    empty_label.set_margin_bottom(10);
-    empty_label.set_margin_start(12);
-    empty_row.set_child(Some(&empty_label));
-    history_list.append(&empty_row);
+    if saved_conversations.is_empty() {
+        let empty_row = ListBoxRow::new();
+        let empty_label = Label::new(Some("No saved conversations yet"));
+        empty_label.set_halign(gtk::Align::Start);
+        empty_label.set_margin_top(10);
+        empty_label.set_margin_bottom(10);
+        empty_label.set_margin_start(12);
+        empty_row.set_child(Some(&empty_label));
+        history_list.append(&empty_row);
+    } else {
+        for saved in &saved_conversations {
+            let row = ListBoxRow::new();
+            let label = Label::new(Some(&saved.title));
+            label.set_halign(gtk::Align::Start);
+            label.set_margin_top(10);
+            label.set_margin_bottom(10);
+            label.set_margin_start(12);
+            row.set_child(Some(&label));
+            history_list.append(&row);
+        }
+    }
     sidebar.append(&history_list);
 
     let sidebar_spacer = GtkBox::new(Orientation::Vertical, 0);
@@ -135,6 +164,12 @@ fn build_ui(app: &Application) {
     welcome.append(&subtitle);
 
     conversation.append(&welcome);
+    if let Some(saved) = current_conversation.as_ref() {
+        welcome.set_visible(false);
+        for message in &saved.messages {
+            append_message(&conversation, &message.content, message.role == "user");
+        }
+    }
     conversation_scroll.set_child(Some(&conversation));
     main.append(&conversation_scroll);
 
@@ -167,13 +202,35 @@ fn build_ui(app: &Application) {
     main.append(&composer_outer);
     shell.append(&main);
 
-    let messages: Rc<RefCell<Vec<ChatMessage>>> = Rc::new(RefCell::new(Vec::new()));
+    let messages: Rc<RefCell<Vec<ChatMessage>>> = Rc::new(RefCell::new(
+        current_conversation
+            .as_ref()
+            .map(|saved| saved.messages.clone())
+            .unwrap_or_default(),
+    ));
+    let current_id = Rc::new(RefCell::new(
+        current_conversation
+            .as_ref()
+            .map(|saved| saved.id.clone())
+            .unwrap_or_else(new_conversation_id),
+    ));
+    let current_title = Rc::new(RefCell::new(
+        current_conversation
+            .as_ref()
+            .map(|saved| saved.title.clone())
+            .unwrap_or_else(|| "New conversation".into()),
+    ));
+    let saved_state = Rc::new(RefCell::new(saved_conversations));
     let conversation_for_send = conversation.clone();
     let prompt_for_send = prompt.clone();
     let welcome_for_send = welcome.clone();
     let status_for_send = status.clone();
     let send_for_send = send.clone();
     let messages_for_send = Rc::clone(&messages);
+    let store_for_send = store.clone();
+    let saved_for_send = Rc::clone(&saved_state);
+    let id_for_send = Rc::clone(&current_id);
+    let title_for_send = Rc::clone(&current_title);
 
     let send_message: Rc<dyn Fn()> = Rc::new(move || {
         let text = prompt_for_send.text().trim().to_string();
@@ -185,10 +242,21 @@ fn build_ui(app: &Application) {
         append_message(&conversation_for_send, &text, true);
         prompt_for_send.set_text("");
 
+        if title_for_send.borrow().as_str() == "New conversation" {
+            *title_for_send.borrow_mut() = text.chars().take(48).collect();
+        }
+
         let mut history = messages_for_send.borrow_mut();
         history.push(ChatMessage::user(text));
         let request_history = history.clone();
         drop(history);
+        persist_conversation(
+            &store_for_send,
+            &saved_for_send,
+            &id_for_send.borrow(),
+            &title_for_send.borrow(),
+            &request_history,
+        );
 
         let config = match AppConfig::load() {
             Ok(config) => config,
@@ -231,11 +299,25 @@ fn build_ui(app: &Application) {
         let status_for_reply = status_for_send.clone();
         let send_for_reply = send_for_send.clone();
         let messages_for_reply = Rc::clone(&messages_for_send);
+        let store_for_reply = store_for_send.clone();
+        let saved_for_reply = Rc::clone(&saved_for_send);
+        let id_for_reply = Rc::clone(&id_for_send);
+        let title_for_reply = Rc::clone(&title_for_send);
         MainContext::default().spawn_local(async move {
             match receiver.recv().await {
                 Ok(Ok(answer)) => {
                     append_message(&conversation_for_reply, &answer, false);
-                    messages_for_reply.borrow_mut().push(ChatMessage::assistant(answer));
+                    messages_for_reply
+                        .borrow_mut()
+                        .push(ChatMessage::assistant(answer));
+                    let snapshot = messages_for_reply.borrow().clone();
+                    persist_conversation(
+                        &store_for_reply,
+                        &saved_for_reply,
+                        &id_for_reply.borrow(),
+                        &title_for_reply.borrow(),
+                        &snapshot,
+                    );
                     status_for_reply.set_text("●  Assistant · Connected");
                 }
                 Ok(Err(error)) => {
@@ -263,6 +345,8 @@ fn build_ui(app: &Application) {
     let prompt_for_new = prompt.clone();
     let send_for_new = send.clone();
     let status_for_new = status.clone();
+    let id_for_new = Rc::clone(&current_id);
+    let title_for_new = Rc::clone(&current_title);
     new_chat.connect_clicked(move |_| {
         while let Some(child) = conversation_for_new.first_child() {
             conversation_for_new.remove(&child);
@@ -270,9 +354,47 @@ fn build_ui(app: &Application) {
         conversation_for_new.append(&welcome_for_new);
         welcome_for_new.set_visible(true);
         messages_for_new.borrow_mut().clear();
+        *id_for_new.borrow_mut() = new_conversation_id();
+        *title_for_new.borrow_mut() = "New conversation".into();
         prompt_for_new.set_text("");
         send_for_new.set_sensitive(true);
         status_for_new.set_text("●  Assistant · Ready");
+    });
+
+    let history_messages = Rc::clone(&messages);
+    let history_saved = Rc::clone(&saved_state);
+    let history_id = Rc::clone(&current_id);
+    let history_title = Rc::clone(&current_title);
+    let history_conversation = conversation.clone();
+    let history_welcome = welcome.clone();
+    let history_prompt = prompt.clone();
+    let history_send = send.clone();
+    let history_status = status.clone();
+    history_list.connect_row_activated(move |_, row| {
+        let index = row.index();
+        if index < 0 {
+            return;
+        }
+        let selected = history_saved.borrow().get(index as usize).cloned();
+        if let Some(saved) = selected {
+            while let Some(child) = history_conversation.first_child() {
+                history_conversation.remove(&child);
+            }
+            history_welcome.set_visible(false);
+            for message in &saved.messages {
+                append_message(
+                    &history_conversation,
+                    &message.content,
+                    message.role == "user",
+                );
+            }
+            history_messages.replace(saved.messages.clone());
+            *history_id.borrow_mut() = saved.id;
+            *history_title.borrow_mut() = saved.title;
+            history_prompt.set_text("");
+            history_send.set_sensitive(true);
+            history_status.set_text("●  Assistant · Conversation loaded");
+        }
     });
 
     let app_for_settings = app.clone();
@@ -369,6 +491,49 @@ fn build_ui(app: &Application) {
         Ok(_) => status.set_text("●  Assistant · Invalid settings"),
         Err(_) => status.set_text("●  Assistant · Settings error"),
     }
+}
+
+fn new_conversation_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!("conversation-{nanos}")
+}
+
+fn persist_conversation(
+    store: &Option<ConversationStore>,
+    saved: &Rc<RefCell<Vec<Conversation>>>,
+    id: &str,
+    title: &str,
+    messages: &[ChatMessage],
+) {
+    let Some(store) = store else {
+        return;
+    };
+    if messages.is_empty() {
+        return;
+    }
+
+    let updated_unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let conversation = Conversation {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        updated_unix,
+        messages: messages.to_vec(),
+    };
+
+    let mut all = saved.borrow_mut();
+    if let Some(existing) = all.iter_mut().find(|item| item.id == id) {
+        *existing = conversation;
+    } else {
+        all.push(conversation);
+    }
+    all.sort_by_key(|item| std::cmp::Reverse(item.updated_unix));
+    let _ = store.save(&all);
 }
 
 fn append_message(conversation: &GtkBox, text: &str, is_user: bool) {
