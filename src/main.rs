@@ -234,6 +234,7 @@ fn build_ui(app: &Application) {
     let id_for_send = Rc::clone(&current_id);
     let title_for_send = Rc::clone(&current_title);
     let history_list_for_send = history_list.clone();
+    let scroll_for_send = conversation_scroll.clone();
     let new_chat_for_send = new_chat.clone();
 
     let send_message: Rc<dyn Fn()> = Rc::new(move || {
@@ -244,6 +245,7 @@ fn build_ui(app: &Application) {
 
         welcome_for_send.set_visible(false);
         append_message(&conversation_for_send, &text, true);
+        scroll_to_bottom(&scroll_for_send);
         prompt_for_send.set_text("");
 
         if title_for_send.borrow().as_str() == "New conversation" {
@@ -329,10 +331,12 @@ fn build_ui(app: &Application) {
         let title_for_reply = Rc::clone(&title_for_send);
         let new_chat_for_reply = new_chat_for_send.clone();
         let history_list_for_reply = history_list_for_send.clone();
+        let scroll_for_reply = scroll_for_send.clone();
         MainContext::default().spawn_local(async move {
             match receiver.recv().await {
                 Ok(Ok(answer)) => {
                     append_message(&conversation_for_reply, &answer, false);
+                    scroll_to_bottom(&scroll_for_reply);
                     messages_for_reply
                         .borrow_mut()
                         .push(ChatMessage::assistant(answer));
@@ -403,6 +407,7 @@ fn build_ui(app: &Application) {
     let history_prompt = prompt.clone();
     let history_send = send.clone();
     let history_status = status.clone();
+    let history_scroll = conversation_scroll.clone();
     history_list.connect_row_activated(move |_, row| {
         let index = row.index();
         if index < 0 {
@@ -421,6 +426,7 @@ fn build_ui(app: &Application) {
                     message.role == "user",
                 );
             }
+            scroll_to_bottom(&history_scroll);
             history_messages.replace(saved.messages.clone());
             *history_id.borrow_mut() = saved.id;
             *history_title.borrow_mut() = saved.title;
@@ -690,6 +696,14 @@ fn persist_conversation(
         all.push(conversation);
     }
     store.save(&all).map_err(|error| error.to_string())
+}
+
+fn scroll_to_bottom(scroll: &ScrolledWindow) {
+    let adjustment = scroll.vadjustment();
+    glib::idle_add_local_once(move || {
+        let bottom = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
+        adjustment.set_value(bottom);
+    });
 }
 
 fn append_message(conversation: &GtkBox, text: &str, is_user: bool) {
