@@ -26,7 +26,10 @@ fn main() {
         build_ui(app);
         if smoke_test {
             let app = app.clone();
-            glib::timeout_add_local_once(Duration::from_millis(750), move || app.quit());
+            glib::timeout_add_local_once(Duration::from_millis(750), move || {
+                app.quit();
+                std::process::exit(0);
+            });
         }
     });
     let program = args.first().map(String::as_str).unwrap_or("apex-ai");
