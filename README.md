@@ -51,4 +51,4 @@ Conversation history is local to the user account. It is not synchronized to a c
 
 ## Status
 
-The project is not yet release-ready. The GUI-to-provider path, editable connection settings, local history, and startup connectivity check are implemented. Model discovery, runtime setup guidance, and full desktop packaging remain in progress. CI checks are required before any install or run instructions are given.
+The project is not yet release-ready. The GUI-to-provider chat path, editable connection settings, local history, model discovery, and startup connectivity check are implemented. Automated checks cover formatting, unit tests, Linux builds, optimized release builds, and a headless GTK startup smoke test on Ubuntu 24.04 and Fedora 43. Remaining work includes broader interactive GUI testing, provider compatibility checks, runtime setup guidance, and desktop packaging. No installation steps should be attempted until those checks are complete.
