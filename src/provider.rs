@@ -28,8 +28,8 @@ pub enum ProviderError {
     InvalidConfig(&'static str),
     #[error("Could not reach the AI provider: {0}")]
     Network(#[from] reqwest::Error),
-    #[error("The AI provider returned HTTP {status}: {message}")]
-    Http { status: StatusCode, message: String },
+    #[error("The AI provider returned HTTP {status}")]
+    Http { status: StatusCode },
     #[error("The provider response did not contain an assistant message")]
     EmptyResponse,
 }
@@ -89,9 +89,7 @@ impl AiClient {
         let response = request.send().await?;
         let status = response.status();
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            let message = body.chars().take(500).collect::<String>();
-            return Err(ProviderError::Http { status, message });
+            return Err(ProviderError::Http { status });
         }
         let payload: ModelListResponse = response.json().await?;
         Ok(payload.data.into_iter().map(|model| model.id).collect())
@@ -120,10 +118,8 @@ impl AiClient {
 
         let status = response.status();
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            // Avoid dumping response bodies that could contain provider diagnostics or secrets.
-            let message = body.chars().take(500).collect::<String>();
-            return Err(ProviderError::Http { status, message });
+            // Do not expose arbitrary provider response bodies; they may contain sensitive diagnostics.
+            return Err(ProviderError::Http { status });
         }
 
         let payload: ChatResponse = response.json().await?;
@@ -255,7 +251,7 @@ mod tests {
         let error = client.send(&[ChatMessage::user("hello")]).await.unwrap_err();
         assert!(matches!(
             error,
-            ProviderError::Http { status: StatusCode::SERVICE_UNAVAILABLE, .. }
+            ProviderError::Http { status: StatusCode::SERVICE_UNAVAILABLE }
         ));
         mock.assert_async().await;
     }
