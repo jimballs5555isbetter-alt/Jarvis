@@ -4,6 +4,8 @@ use thiserror::Error;
 
 use crate::config::AppConfig;
 
+const MAX_CONTEXT_MESSAGES: usize = 40;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatMessage {
     pub role: String,
@@ -88,7 +90,8 @@ impl AiClient {
                 content: self.config.system_prompt.clone(),
             });
         }
-        messages.extend(history.iter().cloned());
+        let context_start = history.len().saturating_sub(MAX_CONTEXT_MESSAGES);
+        messages.extend(history[context_start..].iter().cloned());
 
         let base = self.config.api_base_url.trim_end_matches('/');
         let endpoint = format!("{base}/chat/completions");
