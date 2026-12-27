@@ -5,7 +5,7 @@ use apex_ai::{
 };
 use gtk::prelude::*;
 use gtk::{
-    gdk, Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label,
+    gdk, Application, ApplicationWindow, Box as GtkBox, Button, ComboBoxText, Entry, Label,
     ListBox, ListBoxRow, Orientation, ScrolledWindow, Separator,
 };
 use glib::MainContext;
@@ -431,7 +431,7 @@ fn build_ui(app: &Application) {
             .application(&app_for_settings)
             .title("APEX AI · Settings")
             .default_width(520)
-            .default_height(430)
+            .default_height(560)
             .modal(true)
             .build();
 
@@ -459,6 +459,84 @@ fn build_ui(app: &Application) {
         let model = Entry::new();
         model.set_text(&config.model);
         content.append(&model);
+
+        let model_dropdown = ComboBoxText::new();
+        model_dropdown.set_hexpand(true);
+        model_dropdown.append_text("Select a discovered model…");
+        model_dropdown.set_active(Some(0));
+        content.append(&model_dropdown);
+
+        let discover_button = Button::with_label("Find available local models");
+        discover_button.set_halign(gtk::Align::Start);
+        content.append(&discover_button);
+
+        let discovery_status = Label::new(Some("Connect to your local model server to discover installed models."));
+        discovery_status.set_wrap(true);
+        discovery_status.set_halign(gtk::Align::Start);
+        discovery_status.add_css_class("muted");
+        content.append(&discovery_status);
+
+        let model_for_dropdown = model.clone();
+        model_dropdown.connect_changed(move |dropdown| {
+            if let Some(selected) = dropdown.active_text() {
+                if selected.as_str() != "Select a discovered model…" {
+                    model_for_dropdown.set_text(selected.as_str());
+                }
+            }
+        });
+
+        let endpoint_for_discovery = endpoint.clone();
+        let key_env_for_discovery = key_env.clone();
+        let dropdown_for_discovery = model_dropdown.clone();
+        let discovery_status_for_request = discovery_status.clone();
+        discover_button.connect_clicked(move |_| {
+            let mut discovery_config = AppConfig::load().unwrap_or_default();
+            discovery_config.api_base_url = endpoint_for_discovery.text().trim().to_string();
+            discovery_config.api_key_env = key_env_for_discovery.text().trim().to_string();
+            let client = match AiClient::new(discovery_config) {
+                Ok(client) => client,
+                Err(error) => {
+                    discovery_status_for_request.set_text(&format!("Invalid settings: {error}"));
+                    return;
+                }
+            };
+
+            discovery_status_for_request.set_text("Checking the server for available models…");
+            let (sender, receiver) = async_channel::bounded::<Result<Vec<String>, String>>(1);
+            thread::spawn(move || {
+                let result = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|error| format!("Could not start network runtime: {error}"))
+                    .and_then(|runtime| {
+                        runtime.block_on(client.list_models()).map_err(|error| error.to_string())
+                    });
+                let _ = sender.send_blocking(result);
+            });
+
+            let dropdown_for_result = dropdown_for_discovery.clone();
+            let status_for_result = discovery_status_for_request.clone();
+            MainContext::default().spawn_local(async move {
+                match receiver.recv().await {
+                    Ok(Ok(models)) => {
+                        dropdown_for_result.remove_all();
+                        if models.is_empty() {
+                            dropdown_for_result.append_text("No models found");
+                            dropdown_for_result.set_active(Some(0));
+                            status_for_result.set_text("The server is online, but it returned no available models.");
+                        } else {
+                            for name in &models {
+                                dropdown_for_result.append_text(name);
+                            }
+                            dropdown_for_result.set_active(Some(0));
+                            status_for_result.set_text(&format!("Found {} model(s). Select one from the list.", models.len()));
+                        }
+                    }
+                    Ok(Err(error)) => status_for_result.set_text(&format!("Model discovery failed: {error}")),
+                    Err(_) => status_for_result.set_text("Model discovery stopped unexpectedly."),
+                }
+            });
+        });
 
         let key_label = Label::new(Some("Optional API-key environment variable"));
         key_label.set_halign(gtk::Align::Start);
