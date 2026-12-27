@@ -88,7 +88,7 @@ fn build_ui(app: &Application) {
     topbar.set_margin_start(26);
     topbar.set_margin_end(26);
 
-    let status = Label::new(Some("●  Assistant · Checking configuration"));
+    let status = Label::new(Some("●  Assistant · Local model"));
     status.add_css_class("status-label");
     status.set_halign(gtk::Align::Start);
     topbar.append(&status);
@@ -97,9 +97,9 @@ fn build_ui(app: &Application) {
     top_spacer.set_hexpand(true);
     topbar.append(&top_spacer);
 
-    let model_button = Button::with_label("OpenAI-compatible  ▾");
+    let model_button = Button::with_label("Local model  ▾");
     model_button.add_css_class("quiet-button");
-    model_button.set_tooltip_text(Some("Provider and model are configured in ~/.config/apex-ai/config.json"));
+    model_button.set_tooltip_text(Some("Local Ollama-compatible endpoint and model are configured in ~/.config/apex-ai/config.json"));
     topbar.append(&model_button);
 
     main.append(&topbar);
@@ -203,14 +203,6 @@ fn build_ui(app: &Application) {
             return;
         }
 
-        if config.api_key().is_none() {
-            append_error(
-                &conversation_for_send,
-                &format!("No API key found. Set the {} environment variable, then restart APEX AI.", config.api_key_env),
-            );
-            return;
-        }
-
         let client = match AiClient::new(config) {
             Ok(client) => client,
             Err(error) => {
@@ -295,12 +287,10 @@ fn build_ui(app: &Application) {
     window.present();
 
     match AppConfig::load() {
-        Ok(config) if config.api_key().is_some() && config.validate().is_ok() => {
-            status.set_text("●  Assistant · Ready");
+        Ok(config) if config.validate().is_ok() => {
+            status.set_text("●  Assistant · Local endpoint ready");
         }
-        Ok(config) => {
-            status.set_text(&format!("●  Assistant · Set {}", config.api_key_env));
-        }
+        Ok(_) => status.set_text("●  Assistant · Invalid settings"),
         Err(_) => status.set_text("●  Assistant · Settings error"),
     }
 }
