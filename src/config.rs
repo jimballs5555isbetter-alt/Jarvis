@@ -75,6 +75,13 @@ impl AppConfig {
         if !matches!(url.scheme(), "https" | "http") {
             return Err("The API URL must use HTTP or HTTPS");
         }
+        if !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err("Do not put credentials, query parameters, or fragments in the API URL; use the API-key environment variable instead");
+        }
         if url.scheme() == "http"
             && !matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "::1"))
         {
@@ -123,6 +130,17 @@ mod tests {
         fs::write(&path, "{}").unwrap();
         set_private_file_permissions(&path).unwrap();
         assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn rejects_credentials_and_query_parameters_in_provider_urls() {
+        let mut config = AppConfig::default();
+        config.api_base_url = "https://user:password@example.com/v1".into();
+        assert!(config.validate().is_err());
+        config.api_base_url = "https://example.com/v1?api_key=secret".into();
+        assert!(config.validate().is_err());
+        config.api_base_url = "https://example.com/v1".into();
+        assert!(config.validate().is_ok());
     }
 
     #[test]
