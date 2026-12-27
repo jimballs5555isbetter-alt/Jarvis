@@ -32,4 +32,4 @@ jobs:
       - name: Check application build
         run: cargo check --all-targets
       - name: Smoke test GTK window startup
-        run: GTK_A11Y=none GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a cargo run -- --smoke-test
+        run: timeout 20s env GTK_A11Y=none GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a cargo run -- --smoke-test
