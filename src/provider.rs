@@ -199,6 +199,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reports_provider_http_errors_with_the_status_code() {
+        let mut server = Server::new_async().await;
+        let mock = server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(503)
+            .with_body("temporarily unavailable")
+            .create_async()
+            .await;
+
+        let mut config = AppConfig::default();
+        config.api_base_url = format!("{}/v1", server.url());
+        config.api_key_env.clear();
+        let client = AiClient::new(config).unwrap();
+
+        let error = client.send(&[ChatMessage::user("hello")]).await.unwrap_err();
+        assert!(matches!(
+            error,
+            ProviderError::Http { status: StatusCode::SERVICE_UNAVAILABLE, .. }
+        ));
+        mock.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn rejects_successful_responses_without_an_assistant_message() {
+        let mut server = Server::new_async().await;
+        let mock = server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(200)
+            .with_body(r#"{"choices":[]}"#)
+            .create_async()
+            .await;
+
+        let mut config = AppConfig::default();
+        config.api_base_url = format!("{}/v1", server.url());
+        config.api_key_env.clear();
+        let client = AiClient::new(config).unwrap();
+
+        let error = client.send(&[ChatMessage::user("hello")]).await.unwrap_err();
+        assert!(matches!(error, ProviderError::EmptyResponse));
+        mock.assert_async().await;
+    }
+
+    #[tokio::test]
     async fn checks_provider_availability() {
         let mut server = Server::new_async().await;
         let mock = server
