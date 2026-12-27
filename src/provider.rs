@@ -120,10 +120,62 @@ impl AiClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mockito::{Matcher, Server};
 
     #[test]
     fn chat_messages_have_expected_roles() {
         assert_eq!(ChatMessage::user("hello").role, "user");
         assert_eq!(ChatMessage::assistant("hi").role, "assistant");
+    }
+
+    #[tokio::test]
+    async fn sends_openai_compatible_chat_request_without_a_key_for_local_servers() {
+        let mut server = Server::new_async().await;
+        let mock = server
+            .mock("POST", "/v1/chat/completions")
+            .match_header("content-type", "application/json")
+            .match_body(Matcher::Json(serde_json::json!({
+                "model": "test-model",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You are APEX AI, a helpful and accurate assistant."
+                    },
+                    {"role": "user", "content": "hello"}
+                ]
+            })))
+            .with_status(200)
+            .with_body(r#"{"choices":[{"message":{"role":"assistant","content":"Hello from the test server."}}]}"#)
+            .create_async()
+            .await;
+
+        let mut config = AppConfig::default();
+        config.api_base_url = format!("{}/v1", server.url());
+        config.model = "test-model".into();
+        config.api_key_env.clear();
+        let client = AiClient::new(config).unwrap();
+
+        let answer = client.send(&[ChatMessage::user("hello")]).await.unwrap();
+        assert_eq!(answer, "Hello from the test server.");
+        mock.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn checks_provider_availability() {
+        let mut server = Server::new_async().await;
+        let mock = server
+            .mock("GET", "/v1/models")
+            .with_status(200)
+            .with_body(r#"{"data":[]}"#)
+            .create_async()
+            .await;
+
+        let mut config = AppConfig::default();
+        config.api_base_url = format!("{}/v1", server.url());
+        config.api_key_env.clear();
+        let client = AiClient::new(config).unwrap();
+
+        client.check_connection().await.unwrap();
+        mock.assert_async().await;
     }
 }
