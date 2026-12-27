@@ -73,26 +73,15 @@ fn build_ui(app: &Application) {
 
     let history_list = ListBox::new();
     history_list.add_css_class("history-list");
-    if saved_conversations.is_empty() {
-        let empty_row = ListBoxRow::new();
-        let empty_label = Label::new(Some("No saved conversations yet"));
-        empty_label.set_halign(gtk::Align::Start);
-        empty_label.set_margin_top(10);
-        empty_label.set_margin_bottom(10);
-        empty_label.set_margin_start(12);
-        empty_row.set_child(Some(&empty_label));
-        history_list.append(&empty_row);
-    } else {
-        for saved in &saved_conversations {
-            let row = ListBoxRow::new();
-            let label = Label::new(Some(&saved.title));
-            label.set_halign(gtk::Align::Start);
-            label.set_margin_top(10);
-            label.set_margin_bottom(10);
-            label.set_margin_start(12);
-            row.set_child(Some(&label));
-            history_list.append(&row);
-        }
+    for saved in &saved_conversations {
+        let row = ListBoxRow::new();
+        let label = Label::new(Some(&saved.title));
+        label.set_halign(gtk::Align::Start);
+        label.set_margin_top(10);
+        label.set_margin_bottom(10);
+        label.set_margin_start(12);
+        row.set_child(Some(&label));
+        history_list.append(&row);
     }
     sidebar.append(&history_list);
 
@@ -231,6 +220,7 @@ fn build_ui(app: &Application) {
     let saved_for_send = Rc::clone(&saved_state);
     let id_for_send = Rc::clone(&current_id);
     let title_for_send = Rc::clone(&current_title);
+    let history_list_for_send = history_list.clone();
 
     let send_message: Rc<dyn Fn()> = Rc::new(move || {
         let text = prompt_for_send.text().trim().to_string();
@@ -250,11 +240,27 @@ fn build_ui(app: &Application) {
         history.push(ChatMessage::user(text));
         let request_history = history.clone();
         drop(history);
+        let active_id = id_for_send.borrow().clone();
+        let active_title = title_for_send.borrow().clone();
+        let is_new_conversation = !saved_for_send
+            .borrow()
+            .iter()
+            .any(|saved| saved.id == active_id);
+        if is_new_conversation {
+            let row = ListBoxRow::new();
+            let label = Label::new(Some(&active_title));
+            label.set_halign(gtk::Align::Start);
+            label.set_margin_top(10);
+            label.set_margin_bottom(10);
+            label.set_margin_start(12);
+            row.set_child(Some(&label));
+            history_list_for_send.append(&row);
+        }
         persist_conversation(
             &store_for_send,
             &saved_for_send,
-            &id_for_send.borrow(),
-            &title_for_send.borrow(),
+            &active_id,
+            &active_title,
             &request_history,
         );
 
@@ -532,7 +538,6 @@ fn persist_conversation(
     } else {
         all.push(conversation);
     }
-    all.sort_by_key(|item| std::cmp::Reverse(item.updated_unix));
     let _ = store.save(&all);
 }
 
