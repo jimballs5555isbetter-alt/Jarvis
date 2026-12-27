@@ -3,6 +3,7 @@ use gtk::{
     gdk, Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label,
     ListBox, ListBoxRow, Orientation, ScrolledWindow, Separator,
 };
+use std::rc::Rc;
 
 const APP_ID: &str = "dev.apexai.Desktop";
 
@@ -25,7 +26,6 @@ fn build_ui(app: &Application) {
     let shell = GtkBox::new(Orientation::Horizontal, 0);
     shell.add_css_class("app-shell");
 
-    // Sidebar
     let sidebar = GtkBox::new(Orientation::Vertical, 12);
     sidebar.set_width_request(245);
     sidebar.add_css_class("sidebar");
@@ -69,10 +69,8 @@ fn build_ui(app: &Application) {
     let settings = Button::with_label("⚙   Settings");
     settings.add_css_class("quiet-button");
     sidebar.append(&settings);
-
     shell.append(&sidebar);
 
-    // Main panel
     let main = GtkBox::new(Orientation::Vertical, 0);
     main.add_css_class("main-panel");
     main.set_hexpand(true);
@@ -159,7 +157,6 @@ fn build_ui(app: &Application) {
     hint.add_css_class("disclaimer");
     hint.set_margin_top(9);
     composer_outer.append(&hint);
-
     main.append(&composer_outer);
     shell.append(&main);
 
@@ -167,7 +164,7 @@ fn build_ui(app: &Application) {
     let prompt_for_send = prompt.clone();
     let welcome_for_send = welcome.clone();
 
-    let send_message = move || {
+    let send_message: Rc<dyn Fn()> = Rc::new(move || {
         let text = prompt_for_send.text().trim().to_string();
         if text.is_empty() {
             return;
@@ -186,7 +183,9 @@ fn build_ui(app: &Application) {
         bubble.append(&label);
         conversation_for_send.append(&bubble);
 
-        let placeholder = Label::new(Some("AI connection is not configured yet. The chat interface is ready; cloud model support is the next milestone."));
+        let placeholder = Label::new(Some(
+            "AI connection is not configured yet. The chat interface is ready; cloud model support is the next milestone.",
+        ));
         placeholder.set_wrap(true);
         placeholder.set_xalign(0.0);
         placeholder.add_css_class("assistant-placeholder");
@@ -195,15 +194,15 @@ fn build_ui(app: &Application) {
         conversation_for_send.append(&placeholder);
 
         prompt_for_send.set_text("");
-    };
+    });
 
-    let send_click = send_message.clone();
+    let send_click = Rc::clone(&send_message);
     send.connect_clicked(move |_| send_click());
 
-    prompt.connect_activate(move |_| send_message());
+    let send_enter = Rc::clone(&send_message);
+    prompt.connect_activate(move |_| send_enter());
 
     new_chat.connect_clicked(move |_| {
-        // The initial scaffold keeps the current conversation in memory.
         // Conversation management will be added with the history milestone.
     });
 
