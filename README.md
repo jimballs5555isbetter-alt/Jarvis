@@ -8,7 +8,7 @@ A native Rust + GTK4 desktop AI assistant, developed for Bazzite Linux.
 - Local-first chat through an Ollama-compatible API endpoint
 - Configurable API base URL and model
 - Optional API-key environment variable for compatible hosted providers
-- Local JSON conversation-storage foundation
+- Local JSON conversation history with restore and recent-conversation switching
 - Unit tests and GitHub Actions Linux build checks
 
 ## Local AI defaults
@@ -49,4 +49,4 @@ Conversation history is local to the user account. It is not synchronized to a c
 
 ## Status
 
-The project is not yet release-ready. The GUI-to-provider path is being integrated; persistent history, an in-app settings editor, model discovery, and local runtime detection remain in progress. CI checks are required before any install or run instructions are given.
+The project is not yet release-ready. The GUI-to-provider path, editable connection settings, local history, and startup connectivity check are implemented. Model discovery, runtime setup guidance, and full desktop packaging remain in progress. CI checks are required before any install or run instructions are given.
